@@ -1,11 +1,11 @@
 {
-  "name": "lamp-the-words",
+  "name": "mnemosine",
   "version": "0.1.0",
   "description": "A minimal, vim-driven page for writing Markdown texts.",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/netodosrjoao/lamp-the-words.git"
+    "url": "git+https://github.com/netodosrjoao/mnemosine.git"
   },
   "private": true,
   "type": "module",

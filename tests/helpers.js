@@ -6,7 +6,7 @@ import { createApp } from '../server/app.js';
 
 /** Starts the API on a random port over fresh temporary docs/config folders. */
 export async function startServer({ staticRoot } = {}) {
-  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'lamp-test-')));
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'mnemosine-test-')));
   const docs = path.join(base, 'docs');
   const config = path.join(base, 'config');
   const outside = path.join(base, 'outside');

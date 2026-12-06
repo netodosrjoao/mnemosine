@@ -4,7 +4,7 @@ x-image: &image
     context: .
     dockerfile: Containerfile
     target: dev
-  image: localhost/lamp-the-words-dev
+  image: localhost/mnemosine-dev
   # Tiny init as PID 1 forwards signals, so `down`/Ctrl+C stop at once instead
   # of waiting for the kill timeout.
   init: true

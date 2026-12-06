@@ -2,10 +2,10 @@ set positional-arguments
 set dotenv-load
 
 # Host directory for app settings, mounted at /config.
-export CONFIG_DIR := env("CONFIG_DIR", env("XDG_CONFIG_HOME", env("HOME") / ".config") / "lamp-the-words")
+export CONFIG_DIR := env("CONFIG_DIR", env("XDG_CONFIG_HOME", env("HOME") / ".config") / "mnemosine")
 
 # Published release image.
-image := "ghcr.io/netodosrjoao/lamp-the-words"
+image := "ghcr.io/netodosrjoao/mnemosine"
 
 # Start the editor (see `up`)
 default: up
@@ -35,9 +35,9 @@ run dir="" image=(image + ":latest"):
     podman run --rm --init --pull="$pull" -p 127.0.0.1:8080:8080 \
         -v "$docs:/docs:z" -v "$CONFIG_DIR:/config:z" "$2"
 
-# Build the release image locally (try it with `just run DIR localhost/lamp-the-words`)
+# Build the release image locally (try it with `just run DIR localhost/mnemosine`)
 build-release:
-    podman build --target release -t localhost/lamp-the-words .
+    podman build --target release -t localhost/mnemosine .
 
 # Bump the version, commit and tag on main (then push to publish), e.g. `just release 0.2.0`
 release version:

@@ -9,7 +9,7 @@ let api;
 let dist;
 
 before(async () => {
-  dist = await fs.mkdtemp(path.join(os.tmpdir(), 'lamp-dist-'));
+  dist = await fs.mkdtemp(path.join(os.tmpdir(), 'mnemosine-dist-'));
   await fs.mkdir(path.join(dist, 'assets'));
   await fs.writeFile(path.join(dist, 'index.html'), '<!doctype html><title>t</title>');
   await fs.writeFile(path.join(dist, 'assets', 'index-abc.js'), 'export {};');

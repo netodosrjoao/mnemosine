@@ -1,4 +1,4 @@
-# lamp the words
+# Mnemosine
 
 A minimal, distraction-free page for writing Markdown, driven by vim keys.
 
@@ -23,15 +23,15 @@ just run ~/texts
 
 Then open <http://localhost:8080>. This pulls the latest published image and
 serves the Markdown files in `~/texts`. Settings are kept in
-`$XDG_CONFIG_HOME/lamp-the-words` (`~/.config/lamp-the-words` by default).
+`$XDG_CONFIG_HOME/mnemosine` (`~/.config/mnemosine` by default).
 
 Without `just`:
 
 ```sh
 podman run --rm --init -p 127.0.0.1:8080:8080 \
   -v ~/texts:/docs:z \
-  -v ~/.config/lamp-the-words:/config:z \
-  ghcr.io/netodosrjoao/lamp-the-words:latest
+  -v ~/.config/mnemosine:/config:z \
+  ghcr.io/netodosrjoao/mnemosine:latest
 ```
 
 The container runs as root on purpose: with rootless podman that maps to your
@@ -104,7 +104,7 @@ git push origin main v0.2.0 # CI publishes the image and the GitHub release
 ```
 
 The `Release` workflow runs the full CI, verifies the tag matches
-`package.json`, pushes `ghcr.io/netodosrjoao/lamp-the-words` (`0.2.0`, `0.2`
+`package.json`, pushes `ghcr.io/netodosrjoao/mnemosine` (`0.2.0`, `0.2`
 and `latest`, for amd64 and arm64) and creates the release with generated
 notes.
 
