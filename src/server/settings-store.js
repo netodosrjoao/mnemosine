@@ -1,4 +1,4 @@
-// Settings persistence. Values are validated by the client (src/settings.js);
+// Settings persistence. Values are validated by the client (src/client/settings.js);
 // the server only guarantees a JSON object.
 
 import fs from 'node:fs/promises';

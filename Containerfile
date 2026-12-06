@@ -20,7 +20,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY index.html vite.config.js ./
 COPY public ./public
-COPY src ./src
+COPY src/client ./src/client
 RUN npm run build
 
 # --- release: Node, the server and the built front end (default target) ------
@@ -33,8 +33,8 @@ ENV NODE_ENV=production \
     SETTINGS_ROOT=/config \
     STATIC_ROOT=/app/dist
 COPY package.json ./
-COPY server ./server
+COPY src/server ./src/server
 COPY --from=build /app/dist ./dist
 VOLUME ["/docs", "/config"]
 EXPOSE 8080
-CMD ["node", "server/index.js"]
+CMD ["node", "src/server/index.js"]

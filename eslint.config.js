@@ -10,9 +10,12 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
   },
-  { files: ['src/**/*.js', 'public/**/*.js'], languageOptions: { globals: globals.browser } },
   {
-    files: ['server/**/*.js', 'tests/**/*.js', '*.config.js'],
+    files: ['src/client/**/*.js', 'public/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['src/server/**/*.js', 'tests/**/*.js', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
 ];

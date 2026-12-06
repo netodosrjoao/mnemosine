@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { slugify } from '../server/images.js';
+import { slugify } from '../src/server/images.js';
 import { PNG, startServer } from './helpers.js';
 
 let api;

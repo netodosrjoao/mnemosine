@@ -16,7 +16,7 @@ for (const mode of ['normal', 'visual']) {
 // Text column width and side padding. `--text-width` is in `ch`, which depends
 // on the font, so the text font is set on the editor root and both the content
 // and the bottom panel row resolve the width against it, keeping them aligned.
-// The --text-* custom properties come from the settings (src/settings.js).
+// The --text-* custom properties come from the settings (src/client/settings.js).
 const TEXT_WIDTH = 'var(--text-width)';
 const TEXT_PADDING = '1.5rem';
 
@@ -27,7 +27,7 @@ const theme = EditorView.theme({
     fontSize: 'var(--text-size)',
   },
   '&.cm-focused': { outline: 'none' },
-  // Colors come from the page palette (src/style.css), so the editor follows
+  // Colors come from the page palette (src/client/style.css), so the editor follows
   // the light/dark theme without separate CodeMirror themes. `!important`
   // because CodeMirror's base theme uses more specific `&light` selectors.
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--color-fg) !important' },

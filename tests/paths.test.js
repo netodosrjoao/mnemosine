@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parentOf, resolveImageUrl, timestampName, today, toMarkdownPath } from '../src/paths.js';
+import {
+  parentOf,
+  resolveImageUrl,
+  timestampName,
+  today,
+  toMarkdownPath,
+} from '../src/client/paths.js';
 
 test('parentOf', () => {
   assert.equal(parentOf('a/b/c.md'), 'a/b');

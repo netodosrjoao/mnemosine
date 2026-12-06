@@ -91,8 +91,8 @@ just --list       # all recipes
 
 Layout:
 
-- `src/`: front end (CodeMirror editor, live preview, file browser, settings).
-- `server/`: HTTP API and static file server, Node built-ins only.
+- `src/client/`: front end (CodeMirror editor, live preview, file browser, settings).
+- `src/server/`: HTTP API and static file server, Node built-ins only.
 - `tests/`: `node:test` suites for the API and the pure front-end helpers.
 - `Containerfile`: `dev` target for compose, `release` target for the image.
 

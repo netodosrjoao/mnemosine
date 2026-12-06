@@ -2,7 +2,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createApp } from '../server/app.js';
+import { createApp } from '../src/server/app.js';
 
 /** Starts the API on a random port over fresh temporary docs/config folders. */
 export async function startServer({ staticRoot } = {}) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULTS, sanitize } from '../src/settings.js';
+import { DEFAULTS, sanitize } from '../src/client/settings.js';
 
 test('sanitize fills defaults and clamps values', () => {
   assert.deepEqual(sanitize({}), DEFAULTS);

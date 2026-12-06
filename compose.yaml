@@ -27,7 +27,7 @@ services:
   api:
     <<: *image
     entrypoint: ['node']
-    command: ['--watch', 'server/index.js']
+    command: ['--watch', 'src/server/index.js']
     environment:
       DOCS_ROOT: /docs
       SETTINGS_ROOT: /config

@@ -1,4 +1,4 @@
-// Client for the docs API (server/app.js), served under /api.
+// Client for the docs API (src/server/app.js), served under /api.
 
 export class ConflictError extends Error {
   constructor(message) {

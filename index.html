@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mnemosine</title>
     <script src="/theme-init.js"></script>
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/client/style.css" />
   </head>
   <body data-view="start">
     <main id="start" class="start-page" tabindex="-1" aria-labelledby="start-title">
@@ -26,7 +26,7 @@
 
     <div id="editor" class="editor"></div>
 
-    <!-- Moved into the editor's bottom panel row by src/editor.js. -->
+    <!-- Moved into the editor's bottom panel row by src/client/editor.js. -->
     <div id="status-bar" class="status-bar">
       <span id="file-name" class="file-name">Nenhum arquivo aberto</span>
       <span id="status" class="status" role="status"></span>
@@ -108,6 +108,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/client/main.js"></script>
   </body>
 </html>
