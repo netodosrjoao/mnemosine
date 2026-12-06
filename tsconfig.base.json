@@ -1,0 +1,18 @@
+{
+  // Shared by the client, server and root (tests, tooling) projects. Nothing is
+  // emitted: Vite bundles the client and Node strips the types of the server,
+  // so tsc only type-checks (`npm run typecheck`).
+  "compilerOptions": {
+    "target": "es2024",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    // Only syntax that can be erased as-is, as Node's type stripping requires.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  }
+}

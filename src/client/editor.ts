@@ -2,10 +2,10 @@
 
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { EditorState, type Text } from '@codemirror/state';
 import { drawSelection, EditorView, keymap, showPanel } from '@codemirror/view';
 import { Vim, vim } from '@replit/codemirror-vim';
-import { livePreview } from './live-preview.js';
+import { livePreview, type ImageUrlResolver } from './live-preview.ts';
 
 // Move by visual (wrapped) lines, which suits long prose paragraphs.
 for (const mode of ['normal', 'visual']) {
@@ -16,7 +16,7 @@ for (const mode of ['normal', 'visual']) {
 // Text column width and side padding. `--text-width` is in `ch`, which depends
 // on the font, so the text font is set on the editor root and both the content
 // and the bottom panel row resolve the width against it, keeping them aligned.
-// The --text-* custom properties come from the settings (src/client/settings.js).
+// The --text-* custom properties come from the settings (src/client/settings.ts).
 const TEXT_WIDTH = 'var(--text-width)';
 const TEXT_PADDING = '1.5rem';
 
@@ -65,36 +65,53 @@ const theme = EditorView.theme({
   },
 });
 
-const imageFiles = (transfer) =>
+const imageFiles = (transfer: DataTransfer | null): File[] =>
   [...(transfer?.files ?? [])].filter((file) => file.type.startsWith('image/'));
 
-/**
- * @typedef {object} ExCommands Handlers for the app-level `:` commands.
- * @property {() => void} write  `:w`
- * @property {() => void} writeQuit  `:wq`
- * @property {(path: string) => void} edit  `:e <path>`
- * @property {() => void} quit  `:q`
- * @property {() => void} explore  `:Ex` and `-`
- * @property {() => void} settings  `:settings` (`:set` stays vim's own)
- */
+/** Handlers for the app-level `:` commands. */
+export interface ExCommands {
+  /** `:w` */
+  write: () => void;
+  /** `:wq` */
+  writeQuit: () => void;
+  /** `:e <path>` */
+  edit: (path: string) => void;
+  /** `:q` */
+  quit: () => void;
+  /** `:Ex` and `-` */
+  explore: () => void;
+  /** `:settings` (`:set` stays vim's own) */
+  settings: () => void;
+}
 
-/**
- * @param {HTMLElement} parent
- * @param {object} options
- * @param {() => void} options.onChange
- * @param {ExCommands} options.commands
- * @param {HTMLElement} options.statusBar Shown next to the vim status, in the
- *   editor's bottom panel row.
- * @param {(src: string) => string} options.resolveImageUrl
- * @param {(files: File[], pos: number, source: 'paste' | 'drop') => void} options.onImageFiles
- *   Called when images are pasted or dropped; `pos` is where to insert them.
- */
+export interface EditorOptions {
+  onChange: () => void;
+  commands: ExCommands;
+  /** Shown next to the vim status, in the editor's bottom panel row. */
+  statusBar: HTMLElement;
+  resolveImageUrl: ImageUrlResolver;
+  /** Called when images are pasted or dropped; `pos` is where to insert them. */
+  onImageFiles: (files: File[], pos: number, source: 'paste' | 'drop') => void;
+}
+
+export interface Editor {
+  /** Current document as an immutable CodeMirror Text (cheap to keep and compare). */
+  getDoc(): Text;
+  /** Replaces the document with a fresh state, so undo history starts clean. */
+  setContent(content: string): void;
+  focus(): void;
+  /** Inserts text at `pos` (clamped to the document) and puts the cursor after it. */
+  insertAt(pos: number, text: string): void;
+  /** Re-measures layout after font or size changes made outside CodeMirror. */
+  refresh(): void;
+}
+
 // Note: ex commands and vim mappings are global to the vim engine, so this is
 // meant to be called once per page.
 export function createEditor(
-  parent,
-  { onChange, commands, statusBar, resolveImageUrl, onImageFiles },
-) {
+  parent: HTMLElement,
+  { onChange, commands, statusBar, resolveImageUrl, onImageFiles }: EditorOptions,
+): Editor {
   Vim.defineEx('write', 'w', () => commands.write());
   Vim.defineEx('wq', 'wq', () => commands.writeQuit());
   Vim.defineEx('quit', 'q', () => commands.quit());
@@ -141,14 +158,11 @@ export function createEditor(
   const view = new EditorView({ parent, state: EditorState.create({ extensions }) });
 
   return {
-    /** Current document as an immutable CodeMirror Text (cheap to keep and compare). */
     getDoc: () => view.state.doc,
-    /** Replaces the document with a fresh state, so undo history starts clean. */
     setContent(content) {
       view.setState(EditorState.create({ doc: content, extensions }));
     },
     focus: () => view.focus(),
-    /** Inserts text at `pos` (clamped to the document) and puts the cursor after it. */
     insertAt(pos, text) {
       const at = Math.min(pos, view.state.doc.length);
       view.dispatch({
@@ -156,7 +170,6 @@ export function createEditor(
         selection: { anchor: at + text.length },
       });
     },
-    /** Re-measures layout after font or size changes made outside CodeMirror. */
     refresh: () => view.requestMeasure(),
   };
 }

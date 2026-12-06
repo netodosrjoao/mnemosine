@@ -1,24 +1,42 @@
-// HTTP API routes.
+// HTTP API routes. Request and response shapes are in src/shared/api.ts.
 //
-//   GET  /api/files              -> { files: [{ path }] }
-//   GET  /api/files/<path>       -> { path, content, mtimeMs }
-//   PUT  /api/files/<path>       <- { content, baseMtimeMs }
-//                                -> { path, mtimeMs } | 409 if changed on disk
-//   POST /api/files/<path>       -> 201 { path, content: '', mtimeMs } | 409 if it exists
+//   GET  /api/files              -> FileListing
+//   GET  /api/files/<path>       -> DocumentFile
+//   PUT  /api/files/<path>       <- SaveRequest -> SaveResult | 409 if changed on disk
+//   POST /api/files/<path>       -> 201 DocumentFile | 409 if it exists
 //                                   (creates an empty file and missing parent folders)
 //   GET  /api/raw/<path>         -> image bytes (png, jpg, gif, webp, svg)
 //   POST /api/images?document=<md path>&name=<file name>  <- image bytes
-//                                -> 201 { path, relative }, saved in <md folder>/assets/
+//                                -> 201 SavedImage, saved in <md folder>/assets/
 //   GET  /api/settings           -> settings object ({} when missing or invalid)
 //   PUT  /api/settings           <- settings object -> same object
 //   GET  /<anything else>        -> built front end, when `staticRoot` is set
+//
+// Errors are ErrorBody.
 
+import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http';
 import fs from 'node:fs/promises';
-import { createDocsRoot, writeAtomically } from './docs-root.js';
-import { HttpError, decodePath, hostName, readBody, readJsonBody } from './http.js';
-import { readImage, saveImage } from './images.js';
-import { createSettingsStore } from './settings-store.js';
-import { createStaticFiles } from './static.js';
+import type {
+  DocumentFile,
+  ErrorBody,
+  FileListing,
+  SaveResult,
+  SavedImage,
+} from '../shared/api.ts';
+import { createDocsRoot, writeAtomically, type DocsRoot } from './docs-root.ts';
+import {
+  HttpError,
+  decodePath,
+  hostName,
+  isPlainObject,
+  json,
+  readBody,
+  readJsonBody,
+  type Result,
+} from './http.ts';
+import { readImage, saveImage } from './images.ts';
+import { createSettingsStore, type SettingsStore } from './settings-store.ts';
+import { createStaticFiles, type StaticFiles } from './static.ts';
 
 const MAX_JSON_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -30,7 +48,11 @@ const RAW = '/api/raw';
 const IMAGES = '/api/images';
 const SETTINGS = '/api/settings';
 
-const json = (status, body) => ({ status, body });
+interface Context {
+  docs: DocsRoot;
+  settings: SettingsStore;
+  serveStatic: StaticFiles | null;
+}
 
 /**
  * Blocks requests that do not come from the app itself:
@@ -38,16 +60,17 @@ const json = (status, body) => ({ status, body });
  * - CSRF: other sites can send simple cross-site POSTs (no CORS preflight);
  *   browsers always attach Origin / Sec-Fetch-Site to those.
  */
-function assertTrustedRequest(request, allowedHosts) {
+function assertTrustedRequest(request: IncomingMessage, allowedHosts: ReadonlySet<string>): void {
   if (!allowedHosts.has(hostName(request.headers.host))) {
     throw new HttpError(403, 'Host not allowed.');
   }
-  if (SAFE_METHODS.has(request.method)) return;
+  if (SAFE_METHODS.has(request.method ?? '')) return;
   if (request.headers['sec-fetch-site'] === 'cross-site') {
     throw new HttpError(403, 'Cross-site request refused.');
   }
   const origin = request.headers.origin;
-  if (origin && origin !== 'null') {
+  if (origin === 'null') throw new HttpError(403, 'Opaque origin refused.');
+  if (origin) {
     let originHost;
     try {
       originHost = new URL(origin).host;
@@ -57,16 +80,18 @@ function assertTrustedRequest(request, allowedHosts) {
     if (originHost !== request.headers.host) {
       throw new HttpError(403, 'Cross-origin request refused.');
     }
-  } else if (origin === 'null') {
-    throw new HttpError(403, 'Opaque origin refused.');
   }
 }
 
-async function handleFile(request, docs, relative) {
+async function handleFile(
+  request: IncomingMessage,
+  docs: DocsRoot,
+  relative: string,
+): Promise<Result> {
   if (request.method === 'POST') {
     const created = await docs.createFile(relative, '');
     const { mtimeMs } = await fs.stat(created);
-    return json(201, { path: relative, content: '', mtimeMs });
+    return json(201, { path: relative, content: '', mtimeMs } satisfies DocumentFile);
   }
 
   const absolute = await docs.resolveDocument(relative);
@@ -76,33 +101,40 @@ async function handleFile(request, docs, relative) {
       fs.readFile(absolute, 'utf8'),
       fs.stat(absolute),
     ]);
-    return json(200, { path: relative, content, mtimeMs });
+    return json(200, { path: relative, content, mtimeMs } satisfies DocumentFile);
   }
 
   if (request.method === 'PUT') {
-    const { content, baseMtimeMs } = await readJsonBody(request, MAX_JSON_BYTES);
-    if (typeof content !== 'string' || typeof baseMtimeMs !== 'number') {
+    const body = await readJsonBody(request, MAX_JSON_BYTES);
+    if (
+      !isPlainObject(body) ||
+      typeof body.content !== 'string' ||
+      typeof body.baseMtimeMs !== 'number'
+    ) {
       throw new HttpError(400, 'Expected { content: string, baseMtimeMs: number }.');
     }
     // Optimistic concurrency: refuse to overwrite edits made elsewhere (e.g.
     // in another editor) since the document was loaded.
     const before = await fs.stat(absolute);
-    if (before.mtimeMs !== baseMtimeMs) {
+    if (before.mtimeMs !== body.baseMtimeMs) {
       return json(409, {
         error: 'File changed on disk since it was opened.',
         mtimeMs: before.mtimeMs,
-      });
+      } satisfies ErrorBody);
     }
-    await writeAtomically(absolute, content, before.mode);
+    await writeAtomically(absolute, body.content, before.mode);
     const { mtimeMs } = await fs.stat(absolute);
-    return json(200, { path: relative, mtimeMs });
+    return json(200, { path: relative, mtimeMs } satisfies SaveResult);
   }
 
   throw new HttpError(405, 'Method not allowed.');
 }
 
-async function route(request, { docs, settings, serveStatic }) {
-  const { pathname, searchParams } = new URL(request.url, 'http://localhost');
+async function route(
+  request: IncomingMessage,
+  { docs, settings, serveStatic }: Context,
+): Promise<Result> {
+  const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost');
   const method = request.method;
 
   if (!pathname.startsWith('/api/')) {
@@ -113,7 +145,7 @@ async function route(request, { docs, settings, serveStatic }) {
   if (pathname === FILES || pathname === `${FILES}/`) {
     if (method !== 'GET') throw new HttpError(405, 'Method not allowed.');
     const files = await docs.listDocuments();
-    return json(200, { files: files.map((file) => ({ path: file })) });
+    return json(200, { files: files.map((file) => ({ path: file })) } satisfies FileListing);
   }
 
   if (pathname.startsWith(`${FILES}/`)) {
@@ -130,10 +162,10 @@ async function route(request, { docs, settings, serveStatic }) {
     const saved = await saveImage(docs, {
       documentPath: searchParams.get('document') ?? '',
       name: searchParams.get('name') ?? '',
-      contentType: (request.headers['content-type'] ?? '').split(';')[0].trim(),
+      contentType: request.headers['content-type']?.split(';')[0]?.trim() ?? '',
       body: await readBody(request, MAX_IMAGE_BYTES),
     });
-    return json(201, saved);
+    return json(201, saved satisfies SavedImage);
   }
 
   if (pathname === SETTINGS) {
@@ -147,10 +179,10 @@ async function route(request, { docs, settings, serveStatic }) {
   throw new HttpError(404, 'Not found.');
 }
 
-function send(response, result) {
+function send(response: ServerResponse, result: Result): void {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Referrer-Policy', 'no-referrer');
-  if (result.raw) {
+  if ('raw' in result) {
     response.writeHead(result.status, result.headers);
     response.end(result.raw);
     return;
@@ -159,33 +191,52 @@ function send(response, result) {
   response.end(JSON.stringify(result.body));
 }
 
-/**
- * @param {object} options
- * @param {string} options.docsRoot Real absolute path of the docs directory.
- * @param {string} options.settingsFile Path of settings.json.
- * @param {string[]} [options.allowedHosts] Extra host names accepted besides localhost.
- * @param {string} [options.staticRoot] Built front end to serve (production only).
- * @returns {(request: import('node:http').IncomingMessage,
- *   response: import('node:http').ServerResponse) => Promise<void>}
- */
-export function createApp({ docsRoot, settingsFile, allowedHosts = [], staticRoot }) {
-  const context = {
+export interface AppOptions {
+  /** Real absolute path of the docs directory. */
+  docsRoot: string;
+  /** Path of settings.json. */
+  settingsFile: string;
+  /** Extra host names accepted besides localhost. */
+  allowedHosts?: string[];
+  /** Built front end to serve (production only). */
+  staticRoot?: string | undefined;
+}
+
+export function createApp({
+  docsRoot,
+  settingsFile,
+  allowedHosts = [],
+  staticRoot,
+}: AppOptions): RequestListener {
+  const context: Context = {
     docs: createDocsRoot(docsRoot),
     settings: createSettingsStore(settingsFile),
     serveStatic: staticRoot ? createStaticFiles(staticRoot) : null,
   };
   const hosts = new Set([...DEFAULT_ALLOWED_HOSTS, ...allowedHosts.map((host) => hostName(host))]);
 
-  return async (request, response) => {
+  async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     let result;
     try {
       assertTrustedRequest(request, hosts);
       result = await route(request, context);
     } catch (error) {
-      const status = error instanceof HttpError ? error.status : 500;
-      if (status === 500) console.error(error);
-      result = json(status, { error: status === 500 ? 'Internal server error.' : error.message });
+      if (error instanceof HttpError) {
+        result = json(error.status, { error: error.message } satisfies ErrorBody);
+      } else {
+        console.error(error);
+        result = json(500, { error: 'Internal server error.' } satisfies ErrorBody);
+      }
     }
     send(response, result);
+  }
+
+  // Node ignores the listener's return value, so failures past the error
+  // response (e.g. a closed socket) are handled here.
+  return (request, response) => {
+    handle(request, response).catch((error: unknown) => {
+      console.error(error);
+      response.destroy();
+    });
   };
 }

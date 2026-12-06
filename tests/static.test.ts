@@ -3,10 +3,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { startServer } from './helpers.js';
+import { startServer, type TestServer } from './helpers.ts';
 
-let api;
-let dist;
+let api: TestServer;
+let dist: string;
 
 before(async () => {
   dist = await fs.mkdtemp(path.join(os.tmpdir(), 'mnemosine-dist-'));
@@ -26,15 +26,15 @@ test('serves index.html with a CSP and no caching', async () => {
   assert.equal(page.status, 200);
   assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
   assert.equal(page.headers['cache-control'], 'no-cache');
-  assert.match(page.headers['content-security-policy'], /script-src 'self'/);
+  assert.match(String(page.headers['content-security-policy']), /script-src 'self'/);
   assert.equal(page.raw.toString(), '<!doctype html><title>t</title>');
 });
 
 test('caches fingerprinted assets forever', async () => {
   const asset = await api.send('GET', '/assets/index-abc.js');
   assert.equal(asset.status, 200);
-  assert.match(asset.headers['content-type'], /^text\/javascript/);
-  assert.match(asset.headers['cache-control'], /immutable/);
+  assert.match(String(asset.headers['content-type']), /^text\/javascript/);
+  assert.match(String(asset.headers['cache-control']), /immutable/);
 });
 
 test('404s outside the build and for missing files; API still works', async () => {

@@ -5,25 +5,30 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { HttpError } from './http.js';
+import { HttpError, hasErrorCode } from './http.ts';
 
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown']);
 const IGNORED_DIRECTORIES = new Set(['node_modules']);
 
-export const isMarkdown = (name) => MARKDOWN_EXTENSIONS.has(path.extname(name).toLowerCase());
+export const isMarkdown = (name: string): boolean =>
+  MARKDOWN_EXTENSIONS.has(path.extname(name).toLowerCase());
 
 /**
  * Refuses empty and hidden segments: hidden entries are never listed, so
  * creating them would produce files the app cannot show.
  */
-export function assertVisibleSegments(relative) {
+export function assertVisibleSegments(relative: string): void {
   if (relative.split('/').some((segment) => segment === '' || segment.startsWith('.'))) {
     throw new HttpError(400, 'Empty or hidden path segments are not allowed.');
   }
 }
 
 /** Writes to a temporary file in the same directory, then renames over the target. */
-export async function writeAtomically(target, content, mode) {
+export async function writeAtomically(
+  target: string,
+  content: string | Buffer,
+  mode: number,
+): Promise<void> {
   const temporary = path.join(
     path.dirname(target),
     `.${path.basename(target)}.${randomBytes(6).toString('hex')}.tmp`,
@@ -39,12 +44,14 @@ export async function writeAtomically(target, content, mode) {
   }
 }
 
-/** @param {string} root Real (symlink-free) absolute path of the docs directory. */
-export function createDocsRoot(root) {
-  const isInside = (absolute) => absolute.startsWith(root + path.sep);
+export type DocsRoot = ReturnType<typeof createDocsRoot>;
+
+/** @param root Real (symlink-free) absolute path of the docs directory. */
+export function createDocsRoot(root: string) {
+  const isInside = (absolute: string) => absolute.startsWith(root + path.sep);
 
   /** Resolves an existing entry, rejecting traversal and symlinks that escape the root. */
-  async function resolveExisting(relative) {
+  async function resolveExisting(relative: string): Promise<string> {
     if (!relative) throw new HttpError(400, 'Missing path.');
     const candidate = path.resolve(root, relative);
     if (!isInside(candidate)) throw new HttpError(403, 'Path outside the docs directory.');
@@ -52,7 +59,7 @@ export function createDocsRoot(root) {
     try {
       real = await fs.realpath(candidate);
     } catch (error) {
-      if (error.code === 'ENOENT') throw new HttpError(404, 'File not found.');
+      if (hasErrorCode(error, 'ENOENT')) throw new HttpError(404, 'File not found.');
       throw error;
     }
     if (!isInside(real)) throw new HttpError(403, 'Path outside the docs directory.');
@@ -64,7 +71,7 @@ export function createDocsRoot(root) {
    * resolving each one before going deeper, so a symlinked folder can never
    * make us create anything outside the root.
    */
-  async function ensureFolders(folders) {
+  async function ensureFolders(folders: readonly string[]): Promise<string> {
     let realParent = root;
     for (const folder of folders) {
       assertVisibleSegments(folder);
@@ -72,7 +79,7 @@ export function createDocsRoot(root) {
       try {
         await fs.mkdir(next);
       } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
+        if (!hasErrorCode(error, 'EEXIST')) throw error;
       }
       realParent = await fs.realpath(next);
       if (!isInside(realParent)) throw new HttpError(403, 'Path outside the docs directory.');
@@ -81,9 +88,9 @@ export function createDocsRoot(root) {
   }
 
   /** Lists Markdown files recursively, skipping hidden entries and symlinks. */
-  async function listMarkdownFiles(directory = root) {
+  async function listMarkdownFiles(directory = root): Promise<string[]> {
     const entries = await fs.readdir(directory, { withFileTypes: true });
-    const files = [];
+    const files: string[] = [];
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
       const absolute = path.join(directory, entry.name);
@@ -101,11 +108,11 @@ export function createDocsRoot(root) {
     resolveExisting,
     ensureFolders,
 
-    async listDocuments() {
+    async listDocuments(): Promise<string[]> {
       return (await listMarkdownFiles()).sort((a, b) => a.localeCompare(b));
     },
 
-    async resolveDocument(relative) {
+    async resolveDocument(relative: string): Promise<string> {
       if (!isMarkdown(relative)) {
         throw new HttpError(400, 'Only .md and .markdown files are allowed.');
       }
@@ -116,15 +123,15 @@ export function createDocsRoot(root) {
      * Creates `relative` with `content`, adding missing parent folders.
      * Throws 409 when the file exists.
      */
-    async createFile(relative, content) {
+    async createFile(relative: string, content: string): Promise<string> {
       assertVisibleSegments(relative);
-      const segments = relative.split('/');
-      const folder = await ensureFolders(segments.slice(0, -1));
-      const target = path.join(folder, segments.at(-1));
+      const folders = relative.split('/');
+      const name = folders.pop() ?? '';
+      const target = path.join(await ensureFolders(folders), name);
       try {
         await fs.writeFile(target, content, { flag: 'wx' });
       } catch (error) {
-        if (error.code === 'EEXIST') throw new HttpError(409, 'File already exists.');
+        if (hasErrorCode(error, 'EEXIST')) throw new HttpError(409, 'File already exists.');
         throw error;
       }
       return target;

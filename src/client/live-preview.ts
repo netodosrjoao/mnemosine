@@ -3,13 +3,25 @@
 // that vim motions always operate on visible characters.
 
 import { syntaxTree } from '@codemirror/language';
-import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import type { EditorState, Extension, Range } from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  type DecorationSet,
+  type ViewUpdate,
+} from '@codemirror/view';
+import type { SyntaxNode } from '@lezer/common';
+
+/** Maps an image source as written in the document to a URL the browser can load. */
+export type ImageUrlResolver = (src: string) => string;
 
 class BulletWidget extends WidgetType {
-  eq() {
+  override eq(): boolean {
     return true;
   }
-  toDOM() {
+  toDOM(): HTMLElement {
     const span = document.createElement('span');
     span.className = 'cm-lp-bullet';
     span.textContent = '•';
@@ -18,10 +30,10 @@ class BulletWidget extends WidgetType {
 }
 
 class RuleWidget extends WidgetType {
-  eq() {
+  override eq(): boolean {
     return true;
   }
-  toDOM() {
+  toDOM(): HTMLElement {
     const span = document.createElement('span');
     span.className = 'cm-lp-rule';
     return span;
@@ -29,15 +41,18 @@ class RuleWidget extends WidgetType {
 }
 
 class ImageWidget extends WidgetType {
-  constructor(url, alt) {
+  readonly url: string;
+  readonly alt: string;
+
+  constructor(url: string, alt: string) {
     super();
     this.url = url;
     this.alt = alt;
   }
-  eq(other) {
+  override eq(other: ImageWidget): boolean {
     return other.url === this.url && other.alt === this.alt;
   }
-  toDOM(view) {
+  toDOM(view: EditorView): HTMLElement {
     const image = document.createElement('img');
     image.className = 'cm-lp-image';
     image.src = this.url;
@@ -55,7 +70,7 @@ class ImageWidget extends WidgetType {
   }
   // Let clicks reach the editor, so clicking an image moves the cursor there
   // (revealing its Markdown on that line).
-  ignoreEvent() {
+  override ignoreEvent(): boolean {
     return false;
   }
 }
@@ -66,24 +81,25 @@ const rule = Decoration.replace({ widget: new RuleWidget() });
 const syntaxMark = Decoration.mark({ class: 'cm-lp-syntax' });
 const imageLine = Decoration.line({ class: 'cm-lp-image-line' });
 
-const INLINE_STYLES = {
-  StrongEmphasis: Decoration.mark({ class: 'cm-lp-strong' }),
-  Emphasis: Decoration.mark({ class: 'cm-lp-em' }),
-  Strikethrough: Decoration.mark({ class: 'cm-lp-strike' }),
-  InlineCode: Decoration.mark({ class: 'cm-lp-code' }),
-  Link: Decoration.mark({ class: 'cm-lp-link' }),
-};
+const INLINE_STYLES = new Map<string, Decoration>([
+  ['StrongEmphasis', Decoration.mark({ class: 'cm-lp-strong' })],
+  ['Emphasis', Decoration.mark({ class: 'cm-lp-em' })],
+  ['Strikethrough', Decoration.mark({ class: 'cm-lp-strike' })],
+  ['InlineCode', Decoration.mark({ class: 'cm-lp-code' })],
+]);
+const linkStyle = Decoration.mark({ class: 'cm-lp-link' });
 
-// Syntax markers hidden on inactive lines; parent restricts where they apply.
-const HIDDEN_MARKS = {
-  EmphasisMark: null,
-  StrikethroughMark: null,
-  CodeMark: 'InlineCode',
-};
+// Syntax markers hidden on inactive lines, with the parent they must have
+// (null: any parent).
+const HIDDEN_MARKS = new Map<string, string | null>([
+  ['EmphasisMark', null],
+  ['StrikethroughMark', null],
+  ['CodeMark', 'InlineCode'],
+]);
 
 /** Line numbers covered by any selection range (all lines in a visual selection). */
-function activeLines(state) {
-  const lines = new Set();
+function activeLines(state: EditorState): Set<number> {
+  const lines = new Set<number>();
   for (const range of state.selection.ranges) {
     const first = state.doc.lineAt(range.from).number;
     const last = state.doc.lineAt(range.to).number;
@@ -92,13 +108,15 @@ function activeLines(state) {
   return lines;
 }
 
-function buildDecorations(view, resolveImageUrl) {
+type Conceal = (from: number, to: number) => void;
+
+function buildDecorations(view: EditorView, resolveImageUrl: ImageUrlResolver): DecorationSet {
   const { state } = view;
   const active = activeLines(state);
-  const isActive = (pos) => active.has(state.doc.lineAt(pos).number);
-  const decorations = [];
+  const isActive = (pos: number) => active.has(state.doc.lineAt(pos).number);
+  const decorations: Range<Decoration>[] = [];
 
-  const addLineClass = (from, to, className) => {
+  const addLineClass = (from: number, to: number, className: string) => {
     const deco = Decoration.line({ class: className });
     for (let pos = from; pos <= to;) {
       const line = state.doc.lineAt(pos);
@@ -108,13 +126,14 @@ function buildDecorations(view, resolveImageUrl) {
   };
 
   // Hides [from, to) on inactive lines; on the active line, dims it instead.
-  const conceal = (from, to) => {
+  const conceal: Conceal = (from, to) => {
     if (from >= to) return;
     decorations.push((isActive(from) ? syntaxMark : hidden).range(from, to));
   };
 
   // Includes the space that follows a block marker such as "# " or "> ".
-  const withTrailingSpace = (to) => (state.doc.sliceString(to, to + 1) === ' ' ? to + 1 : to);
+  const withTrailingSpace = (to: number) =>
+    state.doc.sliceString(to, to + 1) === ' ' ? to + 1 : to;
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
@@ -155,7 +174,7 @@ function buildDecorations(view, resolveImageUrl) {
             if (!isActive(node.from)) decorations.push(rule.range(node.from, node.to));
             return;
           case 'Link':
-            decorations.push(INLINE_STYLES.Link.range(node.from, node.to));
+            decorations.push(linkStyle.range(node.from, node.to));
             concealLinkSyntax(node.node, conceal);
             return;
           case 'Image': {
@@ -177,11 +196,10 @@ function buildDecorations(view, resolveImageUrl) {
           }
         }
 
-        if (name in INLINE_STYLES) {
-          decorations.push(INLINE_STYLES[name].range(node.from, node.to));
-        }
-        if (name in HIDDEN_MARKS) {
-          const requiredParent = HIDDEN_MARKS[name];
+        const style = INLINE_STYLES.get(name);
+        if (style) decorations.push(style.range(node.from, node.to));
+        if (HIDDEN_MARKS.has(name)) {
+          const requiredParent = HIDDEN_MARKS.get(name);
           if (!requiredParent || node.node.parent?.name === requiredParent) {
             conceal(node.from, node.to);
           }
@@ -194,39 +212,43 @@ function buildDecorations(view, resolveImageUrl) {
 }
 
 /** Reads `![alt](src)`; returns null for reference-style images. */
-function readImage(node, state) {
-  const marks = [];
-  let url = null;
+function readImage(node: SyntaxNode, state: EditorState): { src: string; alt: string } | null {
+  const marks: SyntaxNode[] = [];
+  let url: SyntaxNode | null = null;
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.name === 'LinkMark') marks.push(child);
     if (child.name === 'URL') url = child;
   }
-  if (!url || marks.length < 2) return null;
+  const [open, close] = marks;
+  if (!url || !open || !close) return null;
   return {
     src: state.doc.sliceString(url.from, url.to),
-    alt: state.doc.sliceString(marks[0].to, marks[1].from),
+    alt: state.doc.sliceString(open.to, close.from),
   };
 }
 
 /** Hides "[" and everything from "](" to the closing ")" of an inline link. */
-function concealLinkSyntax(link, conceal) {
-  const marks = [];
+function concealLinkSyntax(link: SyntaxNode, conceal: Conceal): void {
+  const marks: SyntaxNode[] = [];
   for (let child = link.firstChild; child; child = child.nextSibling) {
     if (child.name === 'LinkMark') marks.push(child);
   }
   // Inline links have four marks: [ ] ( ). Reference/autolinks are left as is.
-  if (marks.length < 4) return;
-  conceal(marks[0].from, marks[0].to);
-  conceal(marks[1].from, link.to);
+  const [open, close] = marks;
+  if (marks.length < 4 || !open || !close) return;
+  conceal(open.from, open.to);
+  conceal(close.from, link.to);
 }
 
-const livePreviewPlugin = (resolveImageUrl) =>
+const livePreviewPlugin = (resolveImageUrl: ImageUrlResolver) =>
   ViewPlugin.fromClass(
     class {
-      constructor(view) {
+      decorations: DecorationSet;
+
+      constructor(view: EditorView) {
         this.decorations = buildDecorations(view, resolveImageUrl);
       }
-      update(update) {
+      update(update: ViewUpdate) {
         if (
           update.docChanged ||
           update.viewportChanged ||
@@ -288,11 +310,6 @@ const livePreviewTheme = EditorView.theme({
   },
 });
 
-/**
- * @param {object} options
- * @param {(src: string) => string} options.resolveImageUrl Maps an image
- *   source as written in the document to a URL the browser can load.
- */
-export function livePreview({ resolveImageUrl }) {
+export function livePreview({ resolveImageUrl }: { resolveImageUrl: ImageUrlResolver }): Extension {
   return [livePreviewPlugin(resolveImageUrl), livePreviewTheme];
 }

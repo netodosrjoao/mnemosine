@@ -18,13 +18,15 @@ FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY index.html vite.config.js ./
+COPY index.html vite.config.ts tsconfig.base.json ./
 COPY public ./public
 COPY src/client ./src/client
+COPY src/shared ./src/shared
 RUN npm run build
 
 # --- release: Node, the server and the built front end (default target) ------
-# The server only uses Node built-ins, so no node_modules ship in the image.
+# The server only uses Node built-ins and runs as TypeScript through Node's
+# type stripping, so neither node_modules nor a compile step ship in the image.
 FROM ${NODE_IMAGE} AS release
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -34,7 +36,8 @@ ENV NODE_ENV=production \
     STATIC_ROOT=/app/dist
 COPY package.json ./
 COPY src/server ./src/server
+COPY src/shared ./src/shared
 COPY --from=build /app/dist ./dist
 VOLUME ["/docs", "/config"]
 EXPOSE 8080
-CMD ["node", "src/server/index.js"]
+CMD ["node", "src/server/index.ts"]

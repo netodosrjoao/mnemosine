@@ -1,6 +1,6 @@
 // Applies the cached appearance before first paint, so the page does not flash
 // with default styles while settings load. Loaded as a blocking classic script
-// from <head>; the cache is written by applySettings() in src/client/settings.js.
+// from <head>; the cache is written by applySettings() in src/client/settings.ts.
 try {
   const cached = JSON.parse(localStorage.getItem('mnemosine.appearance'));
   if (cached) {

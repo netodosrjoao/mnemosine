@@ -3,49 +3,77 @@
 //   j/k move · gg/G first/last · l/Enter open file or expand folder
 //   h collapse folder or go to parent · a new file · r reload · q/Esc close
 
-import { closeOnBackdropClick } from './dialogs.js';
-import { parentOf, toMarkdownPath } from './paths.js';
+import { closeOnBackdropClick, messageOf, requireElement } from './dom.ts';
+import { parentOf, toMarkdownPath } from './paths.ts';
 
-/** Builds a nested tree: { dirs: Map<name, node>, files: string[] (paths) }. */
-function buildTree(paths) {
-  const root = { dirs: new Map(), files: [] };
+interface TreeNode {
+  dirs: Map<string, TreeNode>;
+  /** Full paths of the files directly in this folder. */
+  files: string[];
+}
+
+/** A visible row of the browser. */
+type Item =
+  | { type: 'dir'; path: string; name: string; depth: number; expanded: boolean }
+  | { type: 'file'; path: string; name: string; depth: number };
+
+const emptyNode = (): TreeNode => ({ dirs: new Map(), files: [] });
+
+function buildTree(paths: readonly string[]): TreeNode {
+  const root = emptyNode();
   for (const filePath of paths) {
-    const parts = filePath.split('/');
-    parts.pop();
+    const folders = filePath.split('/').slice(0, -1);
     let node = root;
-    for (const part of parts) {
-      if (!node.dirs.has(part)) node.dirs.set(part, { dirs: new Map(), files: [] });
-      node = node.dirs.get(part);
+    for (const folder of folders) {
+      let child = node.dirs.get(folder);
+      if (!child) {
+        child = emptyNode();
+        node.dirs.set(folder, child);
+      }
+      node = child;
     }
     node.files.push(filePath);
   }
   return root;
 }
 
+export interface FileBrowserOptions {
+  /** Returns all file paths. */
+  list: () => Promise<string[]>;
+  onOpen: (path: string) => void;
+  /** Rejects with an Error whose message is shown in the browser. */
+  onCreate: (path: string) => Promise<void>;
+}
+
 export class FileBrowser {
-  /**
-   * @param {HTMLDialogElement} dialog
-   * @param {object} options
-   * @param {() => Promise<string[]>} options.list Returns all file paths.
-   * @param {(path: string) => void} options.onOpen
-   * @param {(path: string) => Promise<void>} options.onCreate Rejects with an Error to show.
-   */
-  constructor(dialog, { list, onOpen, onCreate }) {
+  readonly dialog: HTMLDialogElement;
+  readonly list: FileBrowserOptions['list'];
+  readonly onOpen: FileBrowserOptions['onOpen'];
+  readonly onCreate: FileBrowserOptions['onCreate'];
+
+  readonly listElement: HTMLUListElement;
+  readonly form: HTMLFormElement;
+  readonly input: HTMLInputElement;
+  readonly message: HTMLParagraphElement;
+
+  tree = emptyNode();
+  /** Paths of the expanded folders. */
+  expanded = new Set<string>();
+  items: Item[] = [];
+  selected = 0;
+  /** A first `g` was pressed; a second one jumps to the top. */
+  pendingG = false;
+
+  constructor(dialog: HTMLDialogElement, { list, onOpen, onCreate }: FileBrowserOptions) {
     this.dialog = dialog;
     this.list = list;
     this.onOpen = onOpen;
     this.onCreate = onCreate;
 
-    this.listElement = dialog.querySelector('.file-list');
-    this.form = dialog.querySelector('.file-create');
-    this.input = dialog.querySelector('.file-create input');
-    this.message = dialog.querySelector('.file-message');
-
-    this.tree = buildTree([]);
-    this.expanded = new Set();
-    this.items = [];
-    this.selected = 0;
-    this.pendingG = false;
+    this.listElement = requireElement('.file-list', HTMLUListElement, dialog);
+    this.form = requireElement('.file-create', HTMLFormElement, dialog);
+    this.input = requireElement('input', HTMLInputElement, this.form);
+    this.message = requireElement('.file-message', HTMLParagraphElement, dialog);
 
     dialog.addEventListener('keydown', (event) => this.handleKey(event));
     dialog.addEventListener('cancel', (event) => {
@@ -58,45 +86,45 @@ export class FileBrowser {
     closeOnBackdropClick(dialog);
     this.form.addEventListener('submit', (event) => {
       event.preventDefault();
-      this.submitCreate();
+      void this.submitCreate();
     });
   }
 
   /** Opens the dialog with `currentPath` selected and its folders expanded. */
-  async show(currentPath = null) {
+  async show(currentPath: string | null = null): Promise<void> {
     if (currentPath) {
       for (let dir = parentOf(currentPath); dir; dir = parentOf(dir)) this.expanded.add(dir);
     }
-    await this.reload(currentPath);
+    await this.reload(currentPath ?? undefined);
     this.hideCreate();
     if (!this.dialog.open) this.dialog.showModal();
     this.listElement.focus();
   }
 
-  close() {
+  close(): void {
     this.dialog.close();
   }
 
-  async reload(selectPath = this.items[this.selected]?.path) {
+  async reload(selectPath = this.items[this.selected]?.path): Promise<void> {
     this.showMessage('');
     try {
       this.tree = buildTree(await this.list());
     } catch (error) {
-      this.showMessage(`Não foi possível listar /docs: ${error.message}`, true);
+      this.showMessage(`Não foi possível listar /docs: ${messageOf(error)}`, true);
     }
     this.render(selectPath);
   }
 
   /** Flattens the tree into the visible rows (children of expanded folders only). */
-  flatten() {
-    const items = [];
-    const byName = (a, b) => a.localeCompare(b);
-    const walk = (node, prefix, depth) => {
-      for (const name of [...node.dirs.keys()].sort(byName)) {
+  flatten(): Item[] {
+    const items: Item[] = [];
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    const walk = (node: TreeNode, prefix: string, depth: number) => {
+      for (const [name, child] of [...node.dirs].sort(([a], [b]) => byName(a, b))) {
         const path = prefix ? `${prefix}/${name}` : name;
         const expanded = this.expanded.has(path);
         items.push({ type: 'dir', path, name, depth, expanded });
-        if (expanded) walk(node.dirs.get(name), path, depth + 1);
+        if (expanded) walk(child, path, depth + 1);
       }
       for (const path of [...node.files].sort(byName)) {
         items.push({ type: 'file', path, name: path.slice(path.lastIndexOf('/') + 1), depth });
@@ -106,7 +134,7 @@ export class FileBrowser {
     return items;
   }
 
-  render(selectPath) {
+  render(selectPath?: string): void {
     this.items = this.flatten();
     const index = this.items.findIndex((item) => item.path === selectPath);
     if (index >= 0) this.selected = index;
@@ -139,13 +167,13 @@ export class FileBrowser {
     this.listElement.children[this.selected]?.scrollIntoView({ block: 'nearest' });
   }
 
-  select(index) {
+  select(index: number): void {
     this.selected = index;
     this.render();
   }
 
   /** Enter / l / click: open a file, or expand (then step into) a folder. */
-  activate() {
+  activate(): void {
     const item = this.items[this.selected];
     if (!item) return;
     if (item.type === 'file') {
@@ -154,13 +182,13 @@ export class FileBrowser {
     } else if (!item.expanded) {
       this.expanded.add(item.path);
       this.render(item.path);
-    } else if (this.items[this.selected + 1]?.depth > item.depth) {
+    } else if ((this.items[this.selected + 1]?.depth ?? -1) > item.depth) {
       this.select(this.selected + 1);
     }
   }
 
   /** h: collapse an expanded folder, otherwise jump to the parent folder. */
-  collapseOrParent() {
+  collapseOrParent(): void {
     const item = this.items[this.selected];
     if (!item) return;
     if (item.type === 'dir' && item.expanded) {
@@ -172,38 +200,46 @@ export class FileBrowser {
     if (parent) this.render(parent);
   }
 
-  handleKey(event) {
+  handleKey(event: KeyboardEvent): void {
     if (!this.form.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
 
-    const key = event.key;
     const last = this.items.length - 1;
     const wasPendingG = this.pendingG;
     this.pendingG = false;
 
-    const actions = {
-      j: () => this.select(Math.min(this.selected + 1, last)),
-      ArrowDown: () => this.select(Math.min(this.selected + 1, last)),
-      k: () => this.select(Math.max(this.selected - 1, 0)),
-      ArrowUp: () => this.select(Math.max(this.selected - 1, 0)),
-      G: () => this.select(last),
-      g: () => (wasPendingG ? this.select(0) : (this.pendingG = true)),
-      l: () => this.activate(),
-      ArrowRight: () => this.activate(),
-      Enter: () => this.activate(),
-      h: () => this.collapseOrParent(),
-      ArrowLeft: () => this.collapseOrParent(),
-      a: () => this.showCreate(),
-      r: () => this.reload(),
-      q: () => this.close(),
-    };
+    const down = () => this.select(Math.min(this.selected + 1, last));
+    const up = () => this.select(Math.max(this.selected - 1, 0));
+    const actions = new Map<string, () => void>([
+      ['j', down],
+      ['ArrowDown', down],
+      ['k', up],
+      ['ArrowUp', up],
+      ['G', () => this.select(last)],
+      [
+        'g',
+        () => {
+          if (wasPendingG) this.select(0);
+          else this.pendingG = true;
+        },
+      ],
+      ['l', () => this.activate()],
+      ['ArrowRight', () => this.activate()],
+      ['Enter', () => this.activate()],
+      ['h', () => this.collapseOrParent()],
+      ['ArrowLeft', () => this.collapseOrParent()],
+      ['a', () => this.showCreate()],
+      ['r', () => void this.reload()],
+      ['q', () => this.close()],
+    ]);
 
-    if (key in actions) {
+    const action = actions.get(event.key);
+    if (action) {
       event.preventDefault();
-      actions[key]();
+      action();
     }
   }
 
-  showCreate() {
+  showCreate(): void {
     const item = this.items[this.selected];
     const folder = !item ? '' : item.type === 'dir' ? item.path : parentOf(item.path);
     this.showMessage('');
@@ -213,12 +249,12 @@ export class FileBrowser {
     this.input.setSelectionRange(this.input.value.length, this.input.value.length);
   }
 
-  hideCreate() {
+  hideCreate(): void {
     this.form.hidden = true;
     this.listElement.focus();
   }
 
-  async submitCreate() {
+  async submitCreate(): Promise<void> {
     const path = toMarkdownPath(this.input.value);
     if (!path) {
       this.showMessage('Informe um nome de arquivo.', true);
@@ -229,12 +265,12 @@ export class FileBrowser {
       this.form.hidden = true;
       this.close();
     } catch (error) {
-      this.showMessage(error.message, true);
+      this.showMessage(messageOf(error), true);
       this.input.focus();
     }
   }
 
-  showMessage(text, isError = false) {
+  showMessage(text: string, isError = false): void {
     this.message.textContent = text;
     this.message.hidden = !text;
     this.message.dataset.kind = isError ? 'error' : 'info';

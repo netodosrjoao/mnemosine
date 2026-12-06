@@ -1,61 +1,68 @@
-import { ConflictError, createFile, listFiles, readFile, saveFile, uploadImage } from './api.js';
-import { createEditor } from './editor.js';
-import { FileBrowser } from './file-browser.js';
-import { resolveImageUrl, timestampName, today, toMarkdownPath } from './paths.js';
-import { SettingsDialog } from './settings-dialog.js';
-import { applySettings, DEFAULTS, fetchSettings } from './settings.js';
+import type { Text } from '@codemirror/state';
+import type { DocumentFile } from '../shared/api.ts';
+import { ConflictError, createFile, listFiles, readFile, saveFile, uploadImage } from './api.ts';
+import { messageOf, requireElement } from './dom.ts';
+import { createEditor } from './editor.ts';
+import { FileBrowser } from './file-browser.ts';
+import { resolveImageUrl, timestampName, today, toMarkdownPath } from './paths.ts';
+import { SettingsDialog } from './settings-dialog.ts';
+import { applySettings, DEFAULTS, fetchSettings } from './settings.ts';
 
-const fileBrowserDialog = document.querySelector('#file-browser');
-const filesButton = document.querySelector('#files-button');
-const saveButton = document.querySelector('#save-button');
-const fileName = document.querySelector('#file-name');
-const statusText = document.querySelector('#status');
-const startPage = document.querySelector('#start');
-const startMessage = document.querySelector('#start-message');
+const fileBrowserDialog = requireElement('#file-browser', HTMLDialogElement);
+const settingsDialogElement = requireElement('#settings', HTMLDialogElement);
+const filesButton = requireElement('#files-button', HTMLButtonElement);
+const saveButton = requireElement('#save-button', HTMLButtonElement);
+const settingsButton = requireElement('#settings-button', HTMLButtonElement);
+const fileName = requireElement('#file-name', HTMLElement);
+const statusText = requireElement('#status', HTMLElement);
+const startPage = requireElement('#start', HTMLElement);
+const startMessage = requireElement('#start-message', HTMLElement);
 
-const editor = createEditor(document.querySelector('#editor'), {
-  statusBar: document.querySelector('#status-bar'),
+interface CurrentDocument {
+  /** Path relative to /docs. */
+  path: string;
+  /** Modification time when loaded or last saved. */
+  mtimeMs: number;
+}
+
+let current: CurrentDocument | null = null;
+
+const editor = createEditor(requireElement('#editor', HTMLElement), {
+  statusBar: requireElement('#status-bar', HTMLElement),
   resolveImageUrl: (src) => resolveImageUrl(src, current?.path),
-  onImageFiles: (files, pos, source) => insertImages(files, pos, source),
+  onImageFiles: (files, pos, source) => void insertImages(files, pos, source),
   onChange: () => updateStatusBar(),
   commands: {
-    write: () => save(),
-    writeQuit: async () => {
-      if (await save()) closeFile();
-    },
+    write: () => void save(),
+    writeQuit: () =>
+      void save().then((saved) => {
+        if (saved) closeFile();
+      }),
     edit: (input) => {
       const path = toMarkdownPath(input);
-      if (path) openFile(path);
+      if (path) void openFile(path);
       else setStatus('Uso: :e <caminho>', 'error');
     },
     quit: () => closeFile(),
-    explore: () => showFileBrowser(),
+    explore: () => void showFileBrowser(),
     settings: () => settingsDialog.show(),
   },
 });
 
 const fileBrowser = new FileBrowser(fileBrowserDialog, {
   list: listFiles,
-  onOpen: (path) => openFile(path),
+  onOpen: (path) => void openFile(path),
   onCreate: (path) => createAndOpen(path),
 });
 
-/**
- * @typedef {object} CurrentDocument
- * @property {string} path Path relative to /docs.
- * @property {number} mtimeMs Modification time when loaded or last saved.
- */
-
-/** @type {CurrentDocument | null} */
-let current = null;
 // Document as last loaded or saved. Comparing CodeMirror Text objects avoids
 // serializing the whole document on every keystroke.
-let savedDoc = null;
+let savedDoc: Text = editor.getDoc();
 
 const isDirty = () => current !== null && !editor.getDoc().eq(savedDoc);
 
 /** Shows a message in the status bar (editor) or below the shortcuts (start page). */
-function setStatus(message, kind = 'info') {
+function setStatus(message: string, kind: 'info' | 'error' = 'info'): void {
   for (const element of [statusText, startMessage]) {
     element.textContent = message;
     element.dataset.kind = kind;
@@ -66,7 +73,7 @@ function setStatus(message, kind = 'info') {
 // nothing can be typed into a document that does not exist.
 const isStartView = () => document.body.dataset.view === 'start';
 
-function showStartPage() {
+function showStartPage(): void {
   current = null;
   editor.setContent('');
   savedDoc = editor.getDoc();
@@ -76,34 +83,34 @@ function showStartPage() {
   startPage.focus();
 }
 
-function closeFile() {
+function closeFile(): void {
   if (confirmDiscard()) showStartPage();
 }
 
 /** Where focus goes when a dialog closes: the editor, or the start page. */
-function restoreFocus() {
+function restoreFocus(): void {
   if (isStartView()) startPage.focus();
   else editor.focus();
 }
 
-function updateStatusBar() {
+function updateStatusBar(): void {
   fileName.textContent = current
     ? `${isDirty() ? '● ' : ''}${current.path}`
     : 'Nenhum arquivo aberto';
   saveButton.disabled = !isDirty();
 }
 
-function confirmDiscard() {
+function confirmDiscard(): boolean {
   return !isDirty() || confirm('Há alterações não salvas. Descartar e continuar?');
 }
 
-const settingsDialog = new SettingsDialog(document.querySelector('#settings'), {
+const settingsDialog = new SettingsDialog(settingsDialogElement, {
   initial: { ...DEFAULTS },
   onApply: () => editor.refresh(),
-  onError: (error) => setStatus(`Falha ao salvar configurações: ${error.message}`, 'error'),
+  onError: (error) => setStatus(`Falha ao salvar configurações: ${messageOf(error)}`, 'error'),
 });
 
-async function loadInitialSettings() {
+async function loadInitialSettings(): Promise<void> {
   try {
     const settings = await fetchSettings();
     applySettings(settings);
@@ -111,11 +118,11 @@ async function loadInitialSettings() {
     editor.refresh();
   } catch (error) {
     console.error(error);
-    setStatus(`Não foi possível carregar configurações: ${error.message}`, 'error');
+    setStatus(`Não foi possível carregar configurações: ${messageOf(error)}`, 'error');
   }
 }
 
-async function insertImages(files, pos, source) {
+async function insertImages(files: File[], pos: number, source: 'paste' | 'drop'): Promise<void> {
   if (!current) {
     setStatus('Abra um arquivo antes de inserir imagens.', 'error');
     return;
@@ -139,15 +146,15 @@ async function insertImages(files, pos, source) {
     setStatus(links.length > 1 ? `${links.length} imagens inseridas.` : 'Imagem inserida.');
   } catch (error) {
     console.error(error);
-    setStatus(`Falha ao enviar imagem: ${error.message}`, 'error');
+    setStatus(`Falha ao enviar imagem: ${messageOf(error)}`, 'error');
   }
 }
 
-function showFileBrowser() {
+function showFileBrowser(): Promise<void> {
   return fileBrowser.show(current?.path ?? null);
 }
 
-function loadDocument({ path, content, mtimeMs }) {
+function loadDocument({ path, content, mtimeMs }: DocumentFile): void {
   current = { path, mtimeMs };
   // Show the editor before filling it, so CodeMirror measures a visible layout.
   document.body.dataset.view = 'editor';
@@ -159,18 +166,18 @@ function loadDocument({ path, content, mtimeMs }) {
   editor.focus();
 }
 
-async function openFile(path) {
+async function openFile(path: string): Promise<void> {
   if (current?.path === path || !confirmDiscard()) return;
   try {
     loadDocument(await readFile(path));
   } catch (error) {
     console.error(error);
-    setStatus(`Não foi possível abrir ${path}: ${error.message}`, 'error');
+    setStatus(`Não foi possível abrir ${path}: ${messageOf(error)}`, 'error');
   }
 }
 
 /** Called by the file browser; a thrown Error is shown inside the browser. */
-async function createAndOpen(path) {
+async function createAndOpen(path: string): Promise<void> {
   if (!confirmDiscard()) throw new Error('Cancelado: há alterações não salvas.');
   try {
     loadDocument(await createFile(path));
@@ -181,7 +188,7 @@ async function createAndOpen(path) {
 }
 
 /** Today's file in the docs root: created when missing, otherwise just opened. */
-async function openToday() {
+async function openToday(): Promise<void> {
   const path = `${today()}.md`;
   if (!confirmDiscard()) return;
   try {
@@ -193,12 +200,12 @@ async function openToday() {
       return;
     }
     console.error(error);
-    setStatus(`Não foi possível criar ${path}: ${error.message}`, 'error');
+    setStatus(`Não foi possível criar ${path}: ${messageOf(error)}`, 'error');
   }
 }
 
-/** @returns {Promise<boolean>} Whether the document is saved afterwards. */
-async function save() {
+/** Whether the document is saved afterwards. */
+async function save(): Promise<boolean> {
   if (!current) return false;
   if (!isDirty()) return true;
   const doc = editor.getDoc();
@@ -214,40 +221,41 @@ async function save() {
     if (error instanceof ConflictError) {
       setStatus('O arquivo mudou no disco desde que foi aberto. Nada foi sobrescrito.', 'error');
     } else {
-      setStatus(`Falha ao salvar: ${error.message}`, 'error');
+      setStatus(`Falha ao salvar: ${messageOf(error)}`, 'error');
     }
     return false;
   }
 }
 
-filesButton.addEventListener('click', showFileBrowser);
-saveButton.addEventListener('click', save);
+filesButton.addEventListener('click', () => void showFileBrowser());
+saveButton.addEventListener('click', () => void save());
+settingsButton.addEventListener('click', () => settingsDialog.show());
 fileBrowserDialog.addEventListener('close', restoreFocus);
-document.querySelector('#settings-button').addEventListener('click', () => settingsDialog.show());
-document.querySelector('#settings').addEventListener('close', restoreFocus);
+settingsDialogElement.addEventListener('close', restoreFocus);
 
-const startActions = {
-  n: () => openToday(),
-  e: () => showFileBrowser(),
-  '-': () => showFileBrowser(),
-  s: () => settingsDialog.show(),
-};
+const startActions = new Map<string, () => void>([
+  ['n', () => void openToday()],
+  ['e', () => void showFileBrowser()],
+  ['-', () => void showFileBrowser()],
+  ['s', () => settingsDialog.show()],
+]);
 
-for (const button of startPage.querySelectorAll('[data-key]')) {
-  button.addEventListener('click', () => startActions[button.dataset.key]());
+for (const button of startPage.querySelectorAll<HTMLElement>('[data-key]')) {
+  button.addEventListener('click', () => startActions.get(button.dataset.key ?? '')?.());
 }
 
 document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
-    save();
+    void save();
     return;
   }
   const dialogOpen = document.querySelector('dialog[open]');
   const modified = event.ctrlKey || event.metaKey || event.altKey;
-  if (isStartView() && !dialogOpen && !modified && event.key in startActions) {
+  const action = startActions.get(event.key);
+  if (isStartView() && !dialogOpen && !modified && action) {
     event.preventDefault();
-    startActions[event.key]();
+    action();
   }
 });
 
@@ -255,5 +263,5 @@ window.addEventListener('beforeunload', (event) => {
   if (isDirty()) event.preventDefault();
 });
 
-loadInitialSettings();
+void loadInitialSettings();
 showStartPage();

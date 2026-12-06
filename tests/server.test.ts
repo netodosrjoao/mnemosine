@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { slugify } from '../src/server/images.js';
-import { PNG, startServer } from './helpers.js';
+import { slugify } from '../src/server/images.ts';
+import type { FileListing } from '../src/shared/api.ts';
+import { PNG, startServer, type TestServer } from './helpers.ts';
 
-let api;
+let api: TestServer;
 
 before(async () => {
   api = await startServer();
@@ -27,7 +28,7 @@ describe('files', () => {
     const { status, body } = await api.send('GET', '/api/files');
     assert.equal(status, 200);
     assert.deepEqual(
-      body.files.map((file) => file.path),
+      (body as FileListing).files.map((file) => file.path),
       ['notes.md', 'novel/chapter-1.md'],
     );
   });
@@ -83,7 +84,7 @@ describe('files', () => {
 });
 
 describe('images', () => {
-  const upload = (query, contentType = 'image/png', body = PNG) =>
+  const upload = (query: Record<string, string>, contentType = 'image/png', body = PNG) =>
     api.send('POST', `/api/images?${new URLSearchParams(query)}`, {
       body,
       headers: { 'content-type': contentType },
@@ -117,7 +118,7 @@ describe('images', () => {
     assert.equal(image.status, 200);
     assert.equal(image.headers['content-type'], 'image/png');
     assert.equal(image.headers['x-content-type-options'], 'nosniff');
-    assert.match(image.headers['content-security-policy'], /sandbox/);
+    assert.match(String(image.headers['content-security-policy']), /sandbox/);
     assert.deepEqual(image.raw, PNG);
     assert.equal((await api.send('GET', '/api/raw/notes.md')).status, 400);
   });

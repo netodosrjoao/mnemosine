@@ -1,0 +1,11 @@
+{
+  // Tests and tooling. Tests import both client and server modules, so this
+  // project has both the DOM and the Node types.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["tests/**/*.ts", "src/shared/**/*.ts", "vite.config.ts"]
+}

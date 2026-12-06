@@ -1,0 +1,10 @@
+{
+  // Node code, run directly with type stripping (no DOM globals here).
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "lib": ["es2024"],
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "../shared/**/*.ts"]
+}

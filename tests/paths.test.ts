@@ -6,7 +6,7 @@ import {
   timestampName,
   today,
   toMarkdownPath,
-} from '../src/client/paths.js';
+} from '../src/client/paths.ts';
 
 test('parentOf', () => {
   assert.equal(parentOf('a/b/c.md'), 'a/b');

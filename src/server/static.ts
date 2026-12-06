@@ -1,11 +1,12 @@
 // Serves the built front end (dist/) in production. In development Vite does
 // this instead and STATIC_ROOT is unset.
 
+import type { IncomingMessage, OutgoingHttpHeaders } from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { HttpError, decodePath } from './http.js';
+import { HttpError, decodePath, hasErrorCode, type Result } from './http.ts';
 
-const CONTENT_TYPES = {
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -31,8 +32,10 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-/** @param {string} root Absolute path of the built front end (dist/). */
-export function createStaticFiles(root) {
+export type StaticFiles = (request: IncomingMessage, pathname: string) => Promise<Result>;
+
+/** @param root Absolute path of the built front end (dist/). */
+export function createStaticFiles(root: string): StaticFiles {
   const resolved = path.resolve(root);
 
   return async function serveStatic(request, pathname) {
@@ -47,14 +50,14 @@ export function createStaticFiles(root) {
     try {
       raw = await fs.readFile(file);
     } catch (error) {
-      if (error.code === 'ENOENT' || error.code === 'EISDIR') {
+      if (hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'EISDIR')) {
         throw new HttpError(404, 'Not found.');
       }
       throw error;
     }
 
     const extension = path.extname(file).toLowerCase();
-    const headers = {
+    const headers: OutgoingHttpHeaders = {
       'Content-Type': CONTENT_TYPES[extension] ?? 'application/octet-stream',
       // Vite fingerprints everything under assets/, so it can be cached forever.
       'Cache-Control': relative.startsWith('assets/')

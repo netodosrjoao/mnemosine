@@ -81,7 +81,7 @@ trust.
 
 ```sh
 just up ~/texts   # Vite dev server + API with live reload, http://localhost:5173
-just check        # lint, formatting and tests (what CI runs)
+just check        # lint, type check, formatting and tests (what CI runs)
 just format       # format everything with Prettier
 just npm add pkg  # npm runs inside the container; no Node needed on the host
 just --list       # all recipes
@@ -93,7 +93,16 @@ Layout:
 
 - `src/client/`: front end (CodeMirror editor, live preview, file browser, settings).
 - `src/server/`: HTTP API and static file server, Node built-ins only.
+- `src/shared/`: types of the API contract, used by both sides.
 - `tests/`: `node:test` suites for the API and the pure front-end helpers.
+
+Everything is strict TypeScript, with no compile step: Vite bundles the client
+and Node runs the server and tests through its built-in type stripping. So
+only erasable syntax is allowed (no `enum`, `namespace` or parameter
+properties), and imports use the `.ts` extension. `npm run typecheck` runs
+`tsc` over the client, server and test projects (each folder has its own
+`tsconfig.json`).
+
 - `Containerfile`: `dev` target for compose, `release` target for the image.
 
 ## Releasing

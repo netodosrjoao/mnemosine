@@ -4,7 +4,7 @@
   box-sizing: border-box;
 }
 
-/* Defaults for the appearance settings (overridden by src/client/settings.js). */
+/* Defaults for the appearance settings (overridden by src/client/settings.ts). */
 :root {
   --text-width: 70ch;
   --text-size: 18px;
@@ -15,7 +15,7 @@
 /*
  * Color palette. `light-dark()` picks a value from the used color-scheme,
  * which follows the OS by default and is forced by the theme setting
- * (data-theme on <html>, set by src/client/settings.js).
+ * (data-theme on <html>, set by src/client/settings.ts).
  */
 :root {
   color-scheme: light dark;
