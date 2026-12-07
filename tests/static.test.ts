@@ -13,6 +13,7 @@ before(async () => {
   await fs.mkdir(path.join(dist, 'assets'));
   await fs.writeFile(path.join(dist, 'index.html'), '<!doctype html><title>t</title>');
   await fs.writeFile(path.join(dist, 'assets', 'index-abc.js'), 'export {};');
+  await fs.writeFile(path.join(dist, 'assets', 'art-abc.gif'), 'GIF89a');
   api = await startServer({ staticRoot: dist });
 });
 
@@ -35,6 +36,11 @@ test('caches fingerprinted assets forever', async () => {
   assert.equal(asset.status, 200);
   assert.match(String(asset.headers['content-type']), /^text\/javascript/);
   assert.match(String(asset.headers['cache-control']), /immutable/);
+});
+
+test('serves images with their type (nosniff would block a generic one)', async () => {
+  const image = await api.send('GET', '/assets/art-abc.gif');
+  assert.equal(image.headers['content-type'], 'image/gif');
 });
 
 test('404s outside the build and for missing files; API still works', async () => {

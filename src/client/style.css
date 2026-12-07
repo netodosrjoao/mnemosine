@@ -16,25 +16,33 @@
  * Color palette. `light-dark()` picks a value from the used color-scheme,
  * which follows the OS by default and is forced by the theme setting
  * (data-theme on <html>, set by src/client/settings.ts).
+ *
+ * Two inks, charcoal (#2e2a26) and cream (#e9e2d4), swap roles between the
+ * themes: they are also the only colors of the start page animation
+ * (src/client/assets/start-flow-*), which must keep matching them. The other
+ * tones are warm mixes of the two.
  */
 :root {
   color-scheme: light dark;
 
-  --color-bg: light-dark(#ffffff, #1c1c1e);
-  --color-fg: light-dark(#1f1f1f, #e4e4e4);
-  --color-surface: light-dark(#ffffff, #26262a);
-  --color-muted: light-dark(#555555, #a8a8ad);
-  --color-faint: light-dark(#777777, #8a8a90);
-  --color-syntax: light-dark(#aaaaaa, #6a6a70);
-  --color-border: light-dark(#dddddd, #3a3a40);
-  --color-border-strong: light-dark(#cccccc, #4a4a52);
-  --color-hover: light-dark(#f2f2f2, #303036);
-  --color-selected: light-dark(#dde7f5, #2f3d55);
-  --color-selection: light-dark(#cfe0fa, #36486a);
-  --color-code-bg: light-dark(#f3f3f3, #2a2a2f);
-  --color-link: light-dark(#1a5fb4, #78aeed);
-  --color-success: light-dark(#2a7a2a, #7fc77f);
-  --color-error: light-dark(#b00020, #ff7a85);
+  --ink-charcoal: #2e2a26;
+  --ink-cream: #e9e2d4;
+
+  --color-bg: light-dark(var(--ink-cream), var(--ink-charcoal));
+  --color-fg: light-dark(var(--ink-charcoal), var(--ink-cream));
+  --color-surface: light-dark(#f1ebe0, #36322d);
+  --color-muted: light-dark(#5e564e, #b3a999);
+  --color-faint: light-dark(#7a7168, #958b7d);
+  --color-syntax: light-dark(#a89d8d, #6e655b);
+  --color-border: light-dark(#d5ccbc, #45403a);
+  --color-border-strong: light-dark(#c4b9a6, #575049);
+  --color-hover: light-dark(#e0d7c6, #3b3631);
+  --color-selected: light-dark(#d6cab2, #4a433b);
+  --color-selection: light-dark(#d3c4a6, #574c40);
+  --color-code-bg: light-dark(#e1d9ca, #36312c);
+  --color-link: light-dark(#8a4b26, #d9a877);
+  --color-success: light-dark(#4f6b2f, #a9c48a);
+  --color-error: light-dark(#a3261c, #ff8f7f);
   --color-backdrop: light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 55%));
   --shadow-modal: 0 10px 40px light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 60%));
 }
@@ -82,9 +90,39 @@ body[data-view='editor'] .start-page {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  min-height: 100%;
+  padding-block: 2rem;
   gap: 2rem;
   outline: none;
+}
+
+/* Start page art: one version per theme, a still frame for reduced motion. */
+.start-art img {
+  display: block;
+  width: 200px;
+  height: 400px;
+}
+
+.start-art-dark {
+  display: none;
+}
+
+:root[data-theme='dark'] .start-art-light {
+  display: none;
+}
+
+:root[data-theme='dark'] .start-art-dark {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .start-art-light {
+    display: none;
+  }
+
+  :root:not([data-theme='light']) .start-art-dark {
+    display: block;
+  }
 }
 
 .start-page h1 {
