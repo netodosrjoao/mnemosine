@@ -97,8 +97,12 @@ export interface EditorOptions {
 export interface Editor {
   /** Current document as an immutable CodeMirror Text (cheap to keep and compare). */
   getDoc(): Text;
-  /** Replaces the document with a fresh state, so undo history starts clean. */
-  setContent(content: string): void;
+  /**
+   * Replaces the document with a fresh state, so undo history starts clean.
+   * `markdown` turns on Markdown styling and the live preview; plain text
+   * files are shown as written.
+   */
+  setContent(content: string, options?: { markdown?: boolean }): void;
   focus(): void;
   /** Inserts text at `pos` (clamped to the document) and puts the cursor after it. */
   insertAt(pos: number, text: string): void;
@@ -122,15 +126,17 @@ export function createEditor(
   Vim.defineAction('explore', () => commands.explore());
   Vim.mapCommand('-', 'action', 'explore', {}, { context: 'normal' });
 
-  const extensions = [
+  const markdownExtensions = [
+    markdown({ base: markdownLanguage }),
+    livePreview({ resolveImageUrl }),
+  ];
+  const baseExtensions = [
     // vim must come before other keymaps so it sees keys first.
     vim({ status: true }),
     showPanel.of(() => ({ dom: statusBar })),
     history(),
     drawSelection(),
     EditorView.lineWrapping,
-    markdown({ base: markdownLanguage }),
-    livePreview({ resolveImageUrl }),
     EditorView.domEventHandlers({
       paste(event, view) {
         const files = imageFiles(event.clipboardData);
@@ -155,12 +161,18 @@ export function createEditor(
     }),
   ];
 
-  const view = new EditorView({ parent, state: EditorState.create({ extensions }) });
+  const extensionsFor = (isMarkdown: boolean) =>
+    isMarkdown ? [...baseExtensions, ...markdownExtensions] : baseExtensions;
+
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({ extensions: extensionsFor(true) }),
+  });
 
   return {
     getDoc: () => view.state.doc,
-    setContent(content) {
-      view.setState(EditorState.create({ doc: content, extensions }));
+    setContent(content, { markdown: isMarkdown = true } = {}) {
+      view.setState(EditorState.create({ doc: content, extensions: extensionsFor(isMarkdown) }));
     },
     focus: () => view.focus(),
     insertAt(pos, text) {

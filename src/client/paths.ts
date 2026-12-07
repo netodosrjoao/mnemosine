@@ -1,16 +1,24 @@
 // Pure path and naming helpers (no DOM), shared by the UI and covered by tests.
 
 const MARKDOWN_EXTENSION = /\.(md|markdown)$/i;
+const DOCUMENT_EXTENSION = /\.(md|markdown|txt)$/i;
+
+/** Whether a document is Markdown (styled and with images) rather than plain text. */
+export const isMarkdownPath = (path: string): boolean => MARKDOWN_EXTENSION.test(path);
 
 /** "a/b/c.md" -> "a/b"; "c.md" -> "". */
 export const parentOf = (path: string): string =>
   path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 
-/** Normalizes a typed name into a Markdown path ("notes" -> "notes.md"), or null if invalid. */
-export function toMarkdownPath(input: string): string | null {
+/**
+ * Normalizes a typed name into a document path, or null if invalid: names
+ * ending in .md, .markdown or .txt are kept, anything else gets .md
+ * ("notes" -> "notes.md", "todo.txt" -> "todo.txt").
+ */
+export function toDocumentPath(input: string): string | null {
   const cleaned = input.trim().replace(/^\/+/, '');
   if (!cleaned || cleaned.endsWith('/')) return null;
-  return MARKDOWN_EXTENSION.test(cleaned) ? cleaned : `${cleaned}.md`;
+  return DOCUMENT_EXTENSION.test(cleaned) ? cleaned : `${cleaned}.md`;
 }
 
 /**

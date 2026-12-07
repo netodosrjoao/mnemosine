@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SavedImage } from '../shared/api.ts';
-import type { DocsRoot } from './docs-root.ts';
+import { isMarkdown, type DocsRoot } from './docs-root.ts';
 import { HttpError, hasErrorCode, type Result } from './http.ts';
 
 const ASSETS_FOLDER = 'assets';
@@ -79,6 +79,8 @@ export async function saveImage(
   const extension = EXTENSION_BY_TYPE[contentType];
   if (!extension) throw new HttpError(415, 'Unsupported image type.');
   if (body.length === 0) throw new HttpError(400, 'Empty image.');
+  // Plain text files cannot show images, so only Markdown documents get them.
+  if (!isMarkdown(documentPath)) throw new HttpError(400, 'Images need a Markdown document.');
   await docs.resolveDocument(documentPath); // The document must exist.
 
   let base = slugify(name);

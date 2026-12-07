@@ -4,7 +4,7 @@
 //   h collapse folder or go to parent · a new file · r reload · q/Esc close
 
 import { closeOnBackdropClick, messageOf, requireElement } from './dom.ts';
-import { parentOf, toMarkdownPath } from './paths.ts';
+import { parentOf, toDocumentPath } from './paths.ts';
 
 interface TreeNode {
   dirs: Map<string, TreeNode>;
@@ -143,7 +143,7 @@ export class FileBrowser {
     if (this.items.length === 0) {
       const empty = document.createElement('li');
       empty.className = 'empty';
-      empty.textContent = 'Nenhum arquivo .md. Pressione "a" para criar um.';
+      empty.textContent = 'Nenhum arquivo .md ou .txt. Pressione "a" para criar um.';
       this.listElement.replaceChildren(empty);
       return;
     }
@@ -255,7 +255,7 @@ export class FileBrowser {
   }
 
   async submitCreate(): Promise<void> {
-    const path = toMarkdownPath(this.input.value);
+    const path = toDocumentPath(this.input.value);
     if (!path) {
       this.showMessage('Informe um nome de arquivo.', true);
       return;

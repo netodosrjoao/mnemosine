@@ -33,7 +33,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return body as T;
 }
 
-/** Markdown file paths relative to the docs root. */
+/** Document (Markdown and text) file paths relative to the docs root. */
 export async function listFiles(): Promise<string[]> {
   const { files } = await request<FileListing>('/api/files');
   return files.map((file) => file.path);

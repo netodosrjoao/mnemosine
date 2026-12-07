@@ -8,10 +8,21 @@ import path from 'node:path';
 import { HttpError, hasErrorCode } from './http.ts';
 
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown']);
+const DOCUMENT_EXTENSIONS = new Set([...MARKDOWN_EXTENSIONS, '.txt']);
 const IGNORED_DIRECTORIES = new Set(['node_modules']);
 
-export const isMarkdown = (name: string): boolean =>
-  MARKDOWN_EXTENSIONS.has(path.extname(name).toLowerCase());
+const extensionOf = (name: string) => path.extname(name).toLowerCase();
+
+export const isMarkdown = (name: string): boolean => MARKDOWN_EXTENSIONS.has(extensionOf(name));
+
+/** Files the app edits: Markdown and plain text. */
+export const isDocument = (name: string): boolean => DOCUMENT_EXTENSIONS.has(extensionOf(name));
+
+function assertDocument(relative: string): void {
+  if (!isDocument(relative)) {
+    throw new HttpError(400, 'Only .md, .markdown and .txt files are allowed.');
+  }
+}
 
 /**
  * Refuses empty and hidden segments: hidden entries are never listed, so
@@ -87,16 +98,16 @@ export function createDocsRoot(root: string) {
     return realParent;
   }
 
-  /** Lists Markdown files recursively, skipping hidden entries and symlinks. */
-  async function listMarkdownFiles(directory = root): Promise<string[]> {
+  /** Lists document files recursively, skipping hidden entries and symlinks. */
+  async function listDocumentFiles(directory = root): Promise<string[]> {
     const entries = await fs.readdir(directory, { withFileTypes: true });
     const files: string[] = [];
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
       const absolute = path.join(directory, entry.name);
       if (entry.isDirectory() && !IGNORED_DIRECTORIES.has(entry.name)) {
-        files.push(...(await listMarkdownFiles(absolute)));
-      } else if (entry.isFile() && isMarkdown(entry.name)) {
+        files.push(...(await listDocumentFiles(absolute)));
+      } else if (entry.isFile() && isDocument(entry.name)) {
         files.push(path.relative(root, absolute).split(path.sep).join('/'));
       }
     }
@@ -109,21 +120,20 @@ export function createDocsRoot(root: string) {
     ensureFolders,
 
     async listDocuments(): Promise<string[]> {
-      return (await listMarkdownFiles()).sort((a, b) => a.localeCompare(b));
+      return (await listDocumentFiles()).sort((a, b) => a.localeCompare(b));
     },
 
     async resolveDocument(relative: string): Promise<string> {
-      if (!isMarkdown(relative)) {
-        throw new HttpError(400, 'Only .md and .markdown files are allowed.');
-      }
+      assertDocument(relative);
       return resolveExisting(relative);
     },
 
     /**
-     * Creates `relative` with `content`, adding missing parent folders.
-     * Throws 409 when the file exists.
+     * Creates the document `relative` with `content`, adding missing parent
+     * folders. Throws 409 when the file exists.
      */
     async createFile(relative: string, content: string): Promise<string> {
+      assertDocument(relative);
       assertVisibleSegments(relative);
       const folders = relative.split('/');
       const name = folders.pop() ?? '';

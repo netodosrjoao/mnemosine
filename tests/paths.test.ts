@@ -5,7 +5,8 @@ import {
   resolveImageUrl,
   timestampName,
   today,
-  toMarkdownPath,
+  isMarkdownPath,
+  toDocumentPath,
 } from '../src/client/paths.ts';
 
 test('parentOf', () => {
@@ -13,11 +14,19 @@ test('parentOf', () => {
   assert.equal(parentOf('c.md'), '');
 });
 
-test('toMarkdownPath adds .md and rejects folders or blanks', () => {
-  assert.equal(toMarkdownPath(' notes '), 'notes.md');
-  assert.equal(toMarkdownPath('/novel/ch-1.markdown'), 'novel/ch-1.markdown');
-  assert.equal(toMarkdownPath('novel/'), null);
-  assert.equal(toMarkdownPath('   '), null);
+test('toDocumentPath adds .md and rejects folders or blanks', () => {
+  assert.equal(toDocumentPath(' notes '), 'notes.md');
+  assert.equal(toDocumentPath('todo.TXT'), 'todo.TXT');
+  assert.equal(toDocumentPath('data.csv'), 'data.csv.md');
+  assert.equal(toDocumentPath('/novel/ch-1.markdown'), 'novel/ch-1.markdown');
+  assert.equal(toDocumentPath('novel/'), null);
+  assert.equal(toDocumentPath('   '), null);
+});
+
+test('isMarkdownPath tells Markdown from plain text', () => {
+  assert.equal(isMarkdownPath('a/notes.md'), true);
+  assert.equal(isMarkdownPath('notes.Markdown'), true);
+  assert.equal(isMarkdownPath('todo.txt'), false);
 });
 
 test('resolveImageUrl resolves relative to the document, root or as-is', () => {

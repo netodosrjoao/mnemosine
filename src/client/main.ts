@@ -4,7 +4,7 @@ import { ConflictError, createFile, listFiles, readFile, saveFile, uploadImage }
 import { messageOf, requireElement } from './dom.ts';
 import { createEditor } from './editor.ts';
 import { FileBrowser } from './file-browser.ts';
-import { resolveImageUrl, timestampName, today, toMarkdownPath } from './paths.ts';
+import { isMarkdownPath, resolveImageUrl, timestampName, today, toDocumentPath } from './paths.ts';
 import { SettingsDialog } from './settings-dialog.ts';
 import { applySettings, DEFAULTS, fetchSettings } from './settings.ts';
 
@@ -39,7 +39,7 @@ const editor = createEditor(requireElement('#editor', HTMLElement), {
         if (saved) closeFile();
       }),
     edit: (input) => {
-      const path = toMarkdownPath(input);
+      const path = toDocumentPath(input);
       if (path) void openFile(path);
       else setStatus('Uso: :e <caminho>', 'error');
     },
@@ -127,6 +127,10 @@ async function insertImages(files: File[], pos: number, source: 'paste' | 'drop'
     setStatus('Abra um arquivo antes de inserir imagens.', 'error');
     return;
   }
+  if (!isMarkdownPath(current.path)) {
+    setStatus('Imagens só podem ser inseridas em arquivos Markdown.', 'error');
+    return;
+  }
   const documentPath = current.path;
   setStatus(files.length > 1 ? `Enviando ${files.length} imagens…` : 'Enviando imagem…');
   try {
@@ -158,7 +162,7 @@ function loadDocument({ path, content, mtimeMs }: DocumentFile): void {
   current = { path, mtimeMs };
   // Show the editor before filling it, so CodeMirror measures a visible layout.
   document.body.dataset.view = 'editor';
-  editor.setContent(content);
+  editor.setContent(content, { markdown: isMarkdownPath(path) });
   savedDoc = editor.getDoc();
   editor.refresh();
   updateStatusBar();

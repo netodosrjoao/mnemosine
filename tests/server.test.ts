@@ -15,7 +15,8 @@ before(async () => {
   await fs.writeFile(path.join(api.docs, 'notes.md'), '# Notes\n');
   await fs.writeFile(path.join(api.docs, 'novel', 'chapter-1.md'), 'One');
   await fs.writeFile(path.join(api.docs, '.hidden', 'secret.md'), 'x');
-  await fs.writeFile(path.join(api.docs, 'ignored.txt'), 'x');
+  await fs.writeFile(path.join(api.docs, 'todo.txt'), 'buy milk\n');
+  await fs.writeFile(path.join(api.docs, 'ignored.csv'), 'x');
   await fs.writeFile(path.join(api.outside, 'secret.md'), 'outside');
   await fs.symlink(path.join(api.outside, 'secret.md'), path.join(api.docs, 'escape.md'));
   await fs.symlink(api.outside, path.join(api.docs, 'linked-dir'));
@@ -24,12 +25,12 @@ before(async () => {
 after(() => api.stop());
 
 describe('files', () => {
-  test('lists Markdown files, skipping hidden entries, other types and symlinks', async () => {
+  test('lists Markdown and text files, skipping hidden entries, other types and symlinks', async () => {
     const { status, body } = await api.send('GET', '/api/files');
     assert.equal(status, 200);
     assert.deepEqual(
       (body as FileListing).files.map((file) => file.path),
-      ['notes.md', 'novel/chapter-1.md'],
+      ['notes.md', 'novel/chapter-1.md', 'todo.txt'],
     );
   });
 
@@ -68,8 +69,20 @@ describe('files', () => {
     assert.equal(again.status, 409);
   });
 
-  test('refuses non-Markdown, hidden and traversal paths', async () => {
-    assert.equal((await api.send('GET', '/api/files/ignored.txt')).status, 400);
+  test('reads, saves and creates text files', async () => {
+    const { body: loaded } = await api.send('GET', '/api/files/todo.txt');
+    assert.equal(loaded.content, 'buy milk\n');
+    const saved = await api.send('PUT', '/api/files/todo.txt', {
+      body: { content: 'buy bread\n', baseMtimeMs: loaded.mtimeMs },
+    });
+    assert.equal(saved.status, 200);
+    assert.equal(await fs.readFile(path.join(api.docs, 'todo.txt'), 'utf8'), 'buy bread\n');
+    assert.equal((await api.send('POST', '/api/files/novel/plan.txt')).status, 201);
+  });
+
+  test('refuses other file types, hidden and traversal paths', async () => {
+    assert.equal((await api.send('GET', '/api/files/ignored.csv')).status, 400);
+    assert.equal((await api.send('POST', '/api/files/page.html')).status, 400);
     assert.equal((await api.send('POST', '/api/files/.hidden/new.md')).status, 400);
     assert.equal((await api.send('POST', '/api/files/%2e%2e%2fout.md')).status, 400);
     assert.equal((await api.send('GET', '/api/files/%2e%2e%2foutside%2fsecret.md')).status, 403);
@@ -111,6 +124,7 @@ describe('images', () => {
   test('refuses unsupported types and missing documents', async () => {
     assert.equal((await upload({ document: 'notes.md', name: 'x' }, 'text/html')).status, 415);
     assert.equal((await upload({ document: 'missing.md', name: 'x' })).status, 404);
+    assert.equal((await upload({ document: 'todo.txt', name: 'x' })).status, 400);
   });
 
   test('serves images with nosniff and a sandbox CSP, and only images', async () => {

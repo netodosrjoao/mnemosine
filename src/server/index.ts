@@ -4,7 +4,7 @@
 // TypeScript through Node's type stripping, with no build step.
 //
 //   PORT           listening port (default 3000)
-//   DOCS_ROOT      directory with the Markdown files (default /docs)
+//   DOCS_ROOT      directory with the Markdown and text files (default /docs)
 //   SETTINGS_ROOT  directory holding settings.json (default /config)
 //   ALLOWED_HOSTS  comma-separated extra host names accepted besides localhost
 //   STATIC_ROOT    built front end to serve (production image only)

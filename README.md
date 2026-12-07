@@ -19,9 +19,10 @@ A minimal, distraction-free page for writing Markdown, driven by vim keys.
   the cursor.
 - **Vim everywhere**: the editor is CodeMirror 6 with a full vim layer, and the
   file browser moves with `hjkl`.
-- **Plain files**: it edits the `.md` files in a folder you choose. Pasted or
-  dropped images are saved in an `assets/` folder next to the document, so
-  everything stays readable by any other Markdown tool.
+- **Plain files**: it edits the `.md` and `.txt` files in a folder you choose.
+  Pasted or dropped images are saved in an `assets/` folder next to the
+  document, so everything stays readable by any other Markdown tool. `.txt`
+  files are shown as written, without the Markdown styling or images.
 - Centered text column, light/dark theme, adjustable width, font and spacing.
 
 ## Run it
@@ -34,7 +35,7 @@ just run
 ```
 
 Then open <http://localhost:8080>. This pulls the latest published image and
-serves the Markdown files in a `mnemosine` folder inside your documents
+serves the Markdown and text files in a `mnemosine` folder inside your documents
 folder (`xdg-user-dir DOCUMENTS`, e.g. `~/Documents/mnemosine`), which is
 created on first run. To use another folder, pass it (`just run ~/texts`) or
 set `DOCS_DIR`. Settings are kept in `$XDG_CONFIG_HOME/mnemosine`
@@ -63,10 +64,10 @@ user, so your files keep their owner. With rootful Docker, add
 |              | `s`                | Settings                                         |
 | Editor       | `:w`, `Ctrl+S`     | Save                                             |
 |              | `:q`, `:wq`        | Close the file (after saving, for `:wq`)         |
-|              | `:e path`          | Open a file (`.md` is added when missing)        |
+|              | `:e path`          | Open a file (`.md` is added if no `.md`/`.txt`)  |
 |              | `-`, `:Ex`         | File browser                                     |
 |              | `:settings`        | Settings (`:set` is still vim's own)             |
-|              | `Ctrl+V` (insert)  | Paste an image                                   |
+|              | `Ctrl+V` (insert)  | Paste an image (Markdown files only)             |
 | File browser | `j` `k` `gg` `G`   | Move                                             |
 |              | `l` / `Enter`, `h` | Open or expand / collapse or go to the parent    |
 |              | `a`                | New file in the selected folder                  |
@@ -82,7 +83,7 @@ Environment variables of the image:
 | Variable        | Default   | Meaning                                                 |
 | --------------- | --------- | ------------------------------------------------------- |
 | `PORT`          | `8080`    | Listening port                                          |
-| `DOCS_ROOT`     | `/docs`   | Folder with the Markdown files                          |
+| `DOCS_ROOT`     | `/docs`   | Folder with the Markdown and text files                 |
 | `SETTINGS_ROOT` | `/config` | Folder for `settings.json`                              |
 | `ALLOWED_HOSTS` | (empty)   | Extra host names to accept, comma-separated (see below) |
 
