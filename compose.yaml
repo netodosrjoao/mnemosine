@@ -34,7 +34,9 @@ services:
       PORT: '3000'
     volumes:
       - .:/app:ro,Z
-      # Shared label (:z) so the host directory stays usable by other tools.
+      # Markdown files. The justfile sets DOCS_DIR (default
+      # ~/Documents/mnemosine); the fallback only applies when compose runs
+      # directly. Shared label (:z) so the folder stays usable by other tools.
       - ${DOCS_DIR:-./docs}:/docs:z
       # App settings (settings.json). The justfile sets CONFIG_DIR from
       # $XDG_CONFIG_HOME; the fallback only applies when compose runs directly.

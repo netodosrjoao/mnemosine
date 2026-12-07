@@ -18,18 +18,22 @@ You need [podman](https://podman.io) (or Docker) and, for the shortcuts below,
 [just](https://just.systems).
 
 ```sh
-just run ~/texts
+just run
 ```
 
 Then open <http://localhost:8080>. This pulls the latest published image and
-serves the Markdown files in `~/texts`. Settings are kept in
-`$XDG_CONFIG_HOME/mnemosine` (`~/.config/mnemosine` by default).
+serves the Markdown files in a `mnemosine` folder inside your documents
+folder (`xdg-user-dir DOCUMENTS`, e.g. `~/Documents/mnemosine`), which is
+created on first run. To use another folder, pass it (`just run ~/texts`) or
+set `DOCS_DIR`. Settings are kept in `$XDG_CONFIG_HOME/mnemosine`
+(`~/.config/mnemosine` by default), or `CONFIG_DIR`.
 
 Without `just`:
 
 ```sh
+mkdir -p ~/Documents/mnemosine ~/.config/mnemosine
 podman run --rm --init -p 127.0.0.1:8080:8080 \
-  -v ~/texts:/docs:z \
+  -v ~/Documents/mnemosine:/docs:z \
   -v ~/.config/mnemosine:/config:z \
   ghcr.io/netodosrjoao/mnemosine:latest
 ```
@@ -80,7 +84,8 @@ trust.
 ## Development
 
 ```sh
-just up ~/texts   # Vite dev server + API with live reload, http://localhost:5173
+just up           # Vite dev server + API with live reload, http://localhost:5173
+just up ~/texts   # same, over another folder
 just check        # lint, type check, formatting and tests (what CI runs)
 just format       # format everything with Prettier
 just npm add pkg  # npm runs inside the container; no Node needed on the host

@@ -1,7 +1,15 @@
 set positional-arguments
 set dotenv-load
 
-# Host directory for app settings, mounted at /config.
+# Host directory with the Markdown files, mounted at /docs. Notes are user
+# documents, so they default to a visible folder in the XDG documents
+# directory (localized, e.g. ~/Documentos). xdg-user-dir prints $HOME when
+# that directory is not configured, hence the ~/Documents fallback.
+default_docs_dir := `d="$(xdg-user-dir DOCUMENTS 2>/dev/null || true)"; if [ -z "$d" ] || [ "$d" = "$HOME" ]; then d="$HOME/Documents"; fi; echo "$d/mnemosine"`
+export DOCS_DIR := env("DOCS_DIR", default_docs_dir)
+
+# Host directory for app settings (settings.json), mounted at /config, per the
+# XDG Base Directory spec.
 export CONFIG_DIR := env("CONFIG_DIR", env("XDG_CONFIG_HOME", env("HOME") / ".config") / "mnemosine")
 
 # Published release image.
@@ -10,7 +18,7 @@ image := "ghcr.io/netodosrjoao/mnemosine"
 # Start the editor (see `up`)
 default: up
 
-# Development: serve Markdown files from DIR (default: $DOCS_DIR from .env, then ./docs). Ctrl+C to stop
+# Development: serve Markdown files from DIR (default: $DOCS_DIR, then ~/Documents/mnemosine). Ctrl+C to stop
 up dir="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -52,14 +60,15 @@ release version:
     git tag -a "v$1" -m "v$1"
     echo "Tagged v$1. Publish with: git push origin main v$1"
 
-# Resolve the docs directory: argument, then $DOCS_DIR, then ./docs (created)
+# Resolve the docs directory: argument, then $DOCS_DIR, then the default (created)
 [private]
 _docs-dir dir="":
     #!/usr/bin/env bash
     set -euo pipefail
-    docs="${1:-${DOCS_DIR:-}}"
-    if [ -z "$docs" ]; then
-        docs=./docs
+    docs="${1:-$DOCS_DIR}"
+    # Only the default is created: a missing directory given explicitly is
+    # more likely a typo than a request for a new, empty one.
+    if [ "$docs" = "{{ default_docs_dir }}" ]; then
         mkdir -p "$docs"
     fi
     if [ ! -d "$docs" ]; then
