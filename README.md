@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="src/client/assets/start-flow-dark.gif" />
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/flow-dark.gif" />
     <img
-      src="src/client/assets/start-flow-light.gif"
+      src=".github/readme/flow-light.gif"
       alt="The face of Mnemosyne drawn in flowing contour lines"
       width="200"
       height="400"
