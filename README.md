@@ -1,4 +1,16 @@
-# Mnemosine
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/client/assets/start-flow-dark.gif" />
+    <img
+      src="src/client/assets/start-flow-light.gif"
+      alt="The face of Mnemosyne drawn in flowing contour lines"
+      width="200"
+      height="400"
+    />
+  </picture>
+</p>
+
+<h1 align="center">mnemosine</h1>
 
 A minimal, distraction-free page for writing Markdown, driven by vim keys.
 
@@ -121,6 +133,12 @@ The `Release` workflow runs the full CI, verifies the tag matches
 `package.json`, pushes `ghcr.io/netodosrjoao/mnemosine` (`0.2.0`, `0.2`
 and `latest`, for amd64 and arm64) and creates the release with generated
 notes.
+
+## Credits
+
+The start page animation is drawn from the face of _Mnemosyne_ (1876–1881),
+by Dante Gabriel Rossetti, a public domain work, redrawn procedurally as
+contour engraving lines.
 
 ## License
 
